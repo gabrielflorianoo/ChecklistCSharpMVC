@@ -142,3 +142,4 @@ C:\Users\Gabriel\Documents\1 - Projetos\ChecklistCSharp\obj\Debug\net10.0\Checkl
 C:\Users\Gabriel\Documents\1 - Projetos\ChecklistCSharp\obj\Debug\net10.0\ChecklistCSharp.genruntimeconfig.cache
 C:\Users\Gabriel\Documents\1 - Projetos\ChecklistCSharp\obj\Debug\net10.0\ref\ChecklistCSharp.dll
 C:\Users\Gabriel\Documents\1 - Projetos\ChecklistCSharp\bin\Debug\net10.0\Microsoft.AspNetCore.Authentication.JwtBearer.dll
+C:\Users\Gabriel\Documents\1 - Projetos\ChecklistCSharp\obj\Debug\net10.0\ChecklistCSharp.sourcelink.json

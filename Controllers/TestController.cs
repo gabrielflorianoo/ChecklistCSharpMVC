@@ -31,7 +31,7 @@ namespace ChecklistCSharp.Controllers
                 Password = "TestPassword123",
             };
             var registerResponse = await PostJsonAsync("api/auth/register", registerData);
-            var registerResult = await DeserializeResponse<dynamic>(registerResponse);
+            var registerResult = await DeserializeResponse<LoginResponse>(registerResponse);
             results.Add(
                 CreateResult(
                     "Auth Register",
@@ -48,7 +48,7 @@ namespace ChecklistCSharp.Controllers
                 Password = "TestPassword123",
             };
             var loginResponse = await PostJsonAsync("api/auth/login", loginData);
-            var loginResult = await DeserializeResponse<dynamic>(loginResponse);
+            var loginResult = await DeserializeResponse<LoginResponse>(loginResponse);
             results.Add(
                 CreateResult(
                     "Auth Login",
@@ -57,6 +57,14 @@ namespace ChecklistCSharp.Controllers
                     loginResult
                 )
             );
+
+            // Safely extract Token (handles JsonElement or typed object) and set auth header
+            var loginToken = ExtractToken(loginResult);
+            if (!string.IsNullOrEmpty(loginToken))
+            {
+                _httpClient.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", loginToken);
+            }
 
             // --- 1. SETUP DE DADOS DE TESTE ---
             var newTaskData = new TodoItem
@@ -285,6 +293,145 @@ namespace ChecklistCSharp.Controllers
                 )
             );
 
+            // --- 4. TESTE DE AUTORIZAÇÃO PARA TaskController COM USUÁRIO DIFERENTE ---
+            results.Add(
+                new { Section = "--- TaskController Authorization Test with Different User ---" }
+            );
+
+            // Registrar e logar como segundo usuário
+            var secondUserRegisterData = new AuthRequest
+            {
+                Name = "SecondTestUser",
+                Email = "second_auth_test@example.com",
+                Password = "SecondTestPassword123",
+            };
+            var secondRegisterResponse = await PostJsonAsync(
+                "api/auth/register",
+                secondUserRegisterData
+            );
+            results.Add(
+                CreateResult(
+                    "Second User Register",
+                    secondRegisterResponse.IsSuccessStatusCode,
+                    secondRegisterResponse.StatusCode
+                )
+            );
+
+            var secondLoginData = new AuthRequest
+            {
+                Email = "second_auth_test@example.com",
+                Password = "SecondTestPassword123",
+            };
+            var secondLoginResponse = await PostJsonAsync("api/auth/login", secondLoginData);
+            var secondLoginResult = await DeserializeResponse<LoginResponse>(secondLoginResponse);
+            results.Add(
+                CreateResult(
+                    "Second User Login",
+                    secondLoginResponse.IsSuccessStatusCode,
+                    secondLoginResponse.StatusCode,
+                    secondLoginResult
+                )
+            );
+
+            // Set auth header for second user (use safe extractor)
+            var secondLoginToken = ExtractToken(secondLoginResult);
+            if (!string.IsNullOrEmpty(secondLoginToken))
+            {
+                _httpClient.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue(
+                        "Bearer",
+                        secondLoginToken
+                    );
+            }
+
+            // Criar uma task para o segundo usuário (para verificar que ele pode acessar as suas próprias)
+            var secondUserTaskData = new TodoItem
+            {
+                Title = "Task do Segundo Usuário",
+                Description = "Descrição",
+                IsCompleted = false,
+                DueDate = DateTime.Now.AddDays(5),
+            };
+            var createSecondTaskResponse = await PostJsonAsync("api/task", secondUserTaskData);
+            var createdSecondTask = await DeserializeResponse<TodoItem>(createSecondTaskResponse);
+            int secondTaskId = createdSecondTask?.Id ?? -1;
+            results.Add(
+                CreateResult(
+                    "Second User Task Create",
+                    createSecondTaskResponse.IsSuccessStatusCode && secondTaskId > 0,
+                    createSecondTaskResponse.StatusCode,
+                    createdSecondTask
+                )
+            );
+
+            // Tentar acessar READ ALL (GET api/task) - deve retornar apenas as tasks do segundo usuário
+            var getAllAsSecondUserResponse = await _httpClient.GetAsync("api/task");
+            var allTasksAsSecondUser = await DeserializeResponse<List<TodoItem>>(
+                getAllAsSecondUserResponse
+            );
+            results.Add(
+                CreateResult(
+                    "Task ReadAll as Second User",
+                    getAllAsSecondUserResponse.IsSuccessStatusCode
+                        && (allTasksAsSecondUser?.Count == 1)
+                        && allTasksAsSecondUser[0].Id == secondTaskId,
+                    getAllAsSecondUserResponse.StatusCode,
+                    new { Count = allTasksAsSecondUser?.Count }
+                )
+            );
+
+            // Tentar acessar READ BY ID (GET api/task/{id}) da task do primeiro usuário - deve retornar NotFound
+            var getTaskOfFirstUserResponse = await _httpClient.GetAsync(
+                $"api/task/{createdTaskId}"
+            );
+            results.Add(
+                CreateResult(
+                    "Task ReadById of First User as Second User",
+                    getTaskOfFirstUserResponse.StatusCode == HttpStatusCode.NotFound,
+                    getTaskOfFirstUserResponse.StatusCode
+                )
+            );
+
+            // Tentar UPDATE (PUT api/task/{id}) da task do primeiro usuário - deve retornar NotFound
+            var updateTaskOfFirstUserResponse = await PutJsonAsync(
+                $"api/task/{createdTaskId}",
+                updatedTaskData
+            );
+            results.Add(
+                CreateResult(
+                    "Task Update of First User as Second User",
+                    updateTaskOfFirstUserResponse.StatusCode == HttpStatusCode.NotFound,
+                    updateTaskOfFirstUserResponse.StatusCode
+                )
+            );
+
+            // Tentar DELETE (DELETE api/task/{id}) da task do primeiro usuário - deve retornar NotFound
+            var deleteTaskOfFirstUserResponse = await _httpClient.DeleteAsync(
+                $"api/task/{createdTaskId}"
+            );
+            results.Add(
+                CreateResult(
+                    "Task Delete of First User as Second User",
+                    deleteTaskOfFirstUserResponse.StatusCode == HttpStatusCode.NotFound,
+                    deleteTaskOfFirstUserResponse.StatusCode
+                )
+            );
+
+            // Tentar GET COMPLETED (GET api/task/completed) - deve retornar apenas as tasks completas do segundo usuário (nenhuma, pois a criada não é completa)
+            var getCompletedAsSecondUserResponse = await _httpClient.GetAsync("api/task/completed");
+            var completedTasksAsSecondUser = await DeserializeResponse<List<TodoItem>>(
+                getCompletedAsSecondUserResponse
+            );
+            results.Add(
+                CreateResult(
+                    "Task GetCompleted as Second User",
+                    getCompletedAsSecondUserResponse.IsSuccessStatusCode
+                        && (completedTasksAsSecondUser?.Count == 0),
+                    getCompletedAsSecondUserResponse.StatusCode,
+                    new { Count = completedTasksAsSecondUser?.Count }
+                )
+            );
+
             // --- 4. RESULTADO FINAL (Usando os tipos concretos) ---
             // Filtrar apenas os TestResult (que possuem a propriedade Passed)
             var finalResults = results.OfType<TestResult>().ToList();
@@ -354,6 +501,45 @@ namespace ChecklistCSharp.Controllers
                     return null;
                 }
             }
+            return null;
+        }
+
+        // Safely extract a token string from a deserialized response object.
+        // Handles `System.Text.Json.JsonElement` (when Deserialize<object> was used)
+        // and normal typed response objects (via reflection).
+        private static string? ExtractToken(object? result)
+        {
+            if (result == null)
+                return null;
+
+            if (result is JsonElement je)
+            {
+                if (
+                    je.ValueKind == JsonValueKind.Object
+                    && je.TryGetProperty("Token", out var tokEl)
+                )
+                {
+                    if (tokEl.ValueKind == JsonValueKind.String)
+                        return tokEl.GetString();
+                }
+                return null;
+            }
+
+            // Try reflection to get a Token property
+            try
+            {
+                var prop = result.GetType().GetProperty("Token");
+                if (prop != null)
+                {
+                    var val = prop.GetValue(result);
+                    return val?.ToString();
+                }
+            }
+            catch
+            {
+                // ignore reflection errors, return null
+            }
+
             return null;
         }
     }
