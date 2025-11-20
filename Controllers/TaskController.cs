@@ -44,11 +44,41 @@ namespace ChecklistCSharp.Controllers
         }
 
         [HttpGet]
-        public ActionResult<IEnumerable<TodoItem>> GetAll()
+        public ActionResult<IEnumerable<TodoItem>> GetAll(
+            bool? isCompleted = null,
+            string? dueDate = null,
+            string? titleContains = null,
+            int? pageSize = null,
+            int? pageNumber = null
+        )
         {
             var userId = GetUserId();
 
-            var userTasks = _tasks.Where(t => t.UserId == userId).ToList();
+            var query = _tasks.AsQueryable().Where(t => t.UserId == userId);
+            if (isCompleted.HasValue)
+            {
+                query = query.Where(t => t.IsCompleted == isCompleted.Value);
+            }
+            if (!string.IsNullOrEmpty(dueDate))
+            {
+                if (DateTime.TryParse(dueDate, out var parsedDueDate))
+                {
+                    query = query.Where(t =>
+                        t.DueDate.HasValue && t.DueDate.Value.Date >= parsedDueDate.Date
+                    );
+                }
+            }
+            if (!string.IsNullOrEmpty(titleContains))
+            {
+                query = query.Where(t =>
+                    t.Title.Contains(titleContains, StringComparison.OrdinalIgnoreCase)
+                );
+            }
+            if (pageSize.HasValue && pageNumber.HasValue && pageSize > 0 && pageNumber > 0)
+            {
+                query = query.Skip((pageNumber.Value - 1) * pageSize.Value).Take(pageSize.Value);
+            }
+            var userTasks = query.ToList();
 
             return Ok(userTasks);
         }

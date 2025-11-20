@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ChecklistCSharp")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+249fa59d28b7504b2f03a44298b9f0a5e233b56a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+777817d469ed80d2ce640f36928beb0854e09eab")]
 [assembly: System.Reflection.AssemblyProductAttribute("ChecklistCSharp")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ChecklistCSharp")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
